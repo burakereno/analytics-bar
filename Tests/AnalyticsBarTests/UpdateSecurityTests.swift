@@ -65,7 +65,7 @@ final class UpdateSecurityTests: XCTestCase {
         XCTAssertEqual(runner.commands.count, 1)
         let command = try XCTUnwrap(runner.commands.first)
         XCTAssertEqual(command.executableURL, context.helperURL)
-        XCTAssertEqual(command.arguments.count, 7)
+        XCTAssertEqual(command.arguments.count, 8)
         XCTAssertTrue(command.arguments[0].hasSuffix("AnalyticsBar.dmg"))
         XCTAssertEqual(command.arguments[1...], [
             context.appURL.path,
@@ -73,7 +73,8 @@ final class UpdateSecurityTests: XCTestCase {
             "1.2.3",
             "66K3EFBVB6",
             "AnalyticsBar",
-            context.release.manifest.sha256
+            context.release.manifest.sha256,
+            String(getpid())
         ])
     }
 

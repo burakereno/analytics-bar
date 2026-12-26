@@ -21,6 +21,14 @@ final class UpdateCheckerTests: XCTestCase {
         XCTAssertTrue(client.requests.allSatisfy { $0.value(forHTTPHeaderField: "User-Agent") == "AnalyticsBar-Updater" })
     }
 
+    func testCurrentVersionStopsAfterLatest() async {
+        let client = updateHTTPClient(tag: "v1.2.3")
+        let checker = UpdateChecker(httpClient: client, currentVersion: "1.2.3")
+        await checker.checkManually()
+        XCTAssertEqual(checker.state, .upToDate)
+        XCTAssertEqual(client.requests.count, 1)
+    }
+
     func testSemanticVersionComparisonIsNumeric() {
         XCTAssertTrue(UpdateChecker.isVersion("1.10.0", newerThan: "1.9.9"))
         XCTAssertFalse(UpdateChecker.isVersion("1.9.9", newerThan: "1.10.0"))
@@ -106,7 +114,7 @@ final class UpdateCheckerTests: XCTestCase {
         await checker.checkManually()
         await automatic.value
         let count = await server.requestCount
-        XCTAssertEqual(count, 3)
+        XCTAssertEqual(count, 1)
         XCTAssertEqual(checker.state, .upToDate)
     }
 }

@@ -24,52 +24,48 @@ final class UpdateChecker: ObservableObject {
 
     private let httpClient: any HTTPClient
     private let currentVersion: String
-    private var isChecking = false
+    private let flight = UpdateFlight()
     private let latestReleaseURL = URL(
         string: "https://github.com/\(AppConfiguration.githubOwner)/\(AppConfiguration.githubRepo)/releases/latest"
     )!
 
     init(
-        httpClient: any HTTPClient = URLSessionHTTPClient(),
+        httpClient: any HTTPClient = ReleaseClient(),
         currentVersion: String = AppConfiguration.marketingVersion
     ) {
         self.httpClient = httpClient
         self.currentVersion = currentVersion
     }
 
-    func checkAutomatically() async {
-        guard !isChecking else { return }
-        isChecking = true
-        defer { isChecking = false }
-        let stableState = state
-        state = .checking
-        do {
-            let release = try await fetchLatestRelease()
-            state = Self.isVersion(release.version, newerThan: currentVersion)
-                ? .available(release)
-                : .upToDate
-            lastError = nil
-        } catch {
-            state = stableState
-            lastError = nil
+    private struct ReleaseClient: HTTPClient {
+        func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            let (data, response) = try await UpdateNetwork.data(request)
+            guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            return (data, http)
         }
     }
 
+    func checkAutomatically() async {
+        if case .available = state { return }
+        await flight.run(manual: false) { [self] in await check() }
+    }
+
     func checkManually() async {
-        guard !isChecking else { return }
-        isChecking = true
-        defer { isChecking = false }
+        await flight.run(manual: true) { [self] in await check() }
+    }
+
+    private func check() async {
+        let stableState = state
         state = .checking
         lastError = nil
         do {
-            let release = try await fetchLatestRelease()
-            state = Self.isVersion(release.version, newerThan: currentVersion)
-                ? .available(release)
-                : .upToDate
+            if let release = try await fetchLatestRelease() { state = .available(release) }
+            else { state = .upToDate }
         } catch {
-            let message = error.localizedDescription
-            lastError = message
-            state = .failed(message)
+            if flight.report {
+                lastError = error.localizedDescription
+                state = .failed(error.localizedDescription)
+            } else { state = stableState }
         }
     }
 
@@ -79,18 +75,20 @@ final class UpdateChecker: ObservableObject {
         return candidate > current
     }
 
-    private func fetchLatestRelease() async throws -> UpdateReleaseInfo {
+    private func fetchLatestRelease() async throws -> UpdateReleaseInfo? {
         let (_, latestResponse) = try await httpClient.data(for: request(url: latestReleaseURL, method: "HEAD"))
-        guard (200..<400).contains(latestResponse.statusCode) else {
+        guard latestResponse.statusCode == 200 else {
             throw UpdateError.badResponse("GitHub returned \(latestResponse.statusCode) for the latest release.")
         }
         guard let finalURL = latestResponse.url,
-              let tag = releaseTag(from: finalURL),
+              let tag = UpdateNetwork.tag(finalURL),
               tag.hasPrefix("v") else {
             throw UpdateError.missingVersion
         }
         let version = String(tag.dropFirst())
-        guard SemanticVersion(version) != nil else { throw UpdateError.missingVersion }
+        guard let latest = SemanticVersion(version), let current = SemanticVersion(currentVersion)
+        else { throw UpdateError.missingVersion }
+        guard latest > current else { return nil }
 
         let baseURL = URL(
             string: "https://github.com/\(AppConfiguration.githubOwner)/\(AppConfiguration.githubRepo)/releases/download/\(tag)/"
@@ -129,16 +127,7 @@ final class UpdateChecker: ObservableObject {
         return request
     }
 
-    private func releaseTag(from url: URL) -> String? {
-        guard url.scheme == "https", url.host == "github.com" else { return nil }
-        let parts = url.path.split(separator: "/").map(String.init)
-        guard parts.count == 5,
-              parts[0] == AppConfiguration.githubOwner,
-              parts[1] == AppConfiguration.githubRepo,
-              parts[2] == "releases",
-              parts[3] == "tag" else { return nil }
-        return parts[4]
-    }
+
 }
 
 private struct SemanticVersion: Comparable {

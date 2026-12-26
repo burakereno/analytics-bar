@@ -12,7 +12,8 @@ enum UpdateSecurityContract {
         "STAGED_APP",
         "BACKUP_APP",
         "restore_backup",
-        "pgrep"
+        "nonce",
+        "ps -ww -p"
     ]
 
     static func validateHelper(at url: URL) throws {

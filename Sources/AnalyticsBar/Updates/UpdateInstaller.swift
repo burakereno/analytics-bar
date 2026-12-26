@@ -15,12 +15,14 @@ protocol UpdateDownloading: Sendable {
 final class URLSessionUpdateDownloader: UpdateDownloading, @unchecked Sendable {
     private let session: URLSession
 
-    init(session: URLSession = .shared) {
+    init(session: URLSession = UpdateNetwork.session) {
         self.session = session
     }
 
     func download(for request: URLRequest) async throws -> UpdateDownloadResult {
+        guard !UpdateNetwork.throttled else { throw URLError(.resourceUnavailable) }
         let (url, response) = try await session.download(for: request)
+        UpdateNetwork.observe(response)
         guard let response = response as? HTTPURLResponse else {
             throw UpdateError.badResponse("The update server returned an unreadable response.")
         }
@@ -207,7 +209,8 @@ final class UpdateInstaller: ObservableObject {
                     release.version,
                     AppConfiguration.teamIdentifier,
                     AppConfiguration.executableName,
-                    manifest.sha256
+                    manifest.sha256,
+                    String(getpid())
                 ]
             )
             state = .installing

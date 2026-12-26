@@ -71,7 +71,7 @@ struct AppEnvironment {
                 environment: environment
             )
             let httpClient = URLSessionHTTPClient()
-            let updateChecker = UpdateChecker(httpClient: httpClient)
+            let updateChecker = UpdateChecker()
             let oauthClient = GoogleOAuthClient(
                 configuration: configuration,
                 tokenStore: KeychainTokenStore(),
